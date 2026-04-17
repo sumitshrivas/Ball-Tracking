@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>CPSS Ball Tracking – Practice</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a14;
+    --panel: #0b1628;
+    --border: #1a3a6e;
+    --accent: #00d4ff;
+    --yellow: #ffe600;
+    --green: #00ff88;
+    --red: #ff3355;
+    --text: #c8deff;
+    --dim: #3a5580;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; touch-action:none; user-select:none; }
+  html, body { width:100%; height:100%; background:var(--bg); overflow:hidden; font-family:'Orbitron',monospace; }
+
+  /* ── ROTATE OVERLAY ── */
+  #rotate-overlay {
+    display:none;
+    position:fixed; inset:0; z-index:999;
+    background:var(--bg);
+    flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:20px; color:var(--accent); text-align:center; padding:30px;
+  }
+  #rotate-overlay svg { animation: spin 2s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #rotate-overlay p { font-size:1rem; color:var(--text); line-height:1.6; }
+
+  /* ── MENU SCREEN ── */
+  #menu {
+    position:fixed; inset:0; z-index:10;
+    background:var(--bg);
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:28px;
+  }
+  #menu h1 {
+    font-size:clamp(1.4rem,4vw,2.6rem); font-weight:900; color:var(--accent);
+    text-shadow:0 0 20px var(--accent), 0 0 40px var(--accent);
+    letter-spacing:4px; text-align:center;
+  }
+  #menu .subtitle { font-family:'Share Tech Mono',monospace; color:var(--dim); font-size:.75rem; letter-spacing:3px; }
+  .option-group { display:flex; flex-direction:column; gap:10px; align-items:center; }
+  .option-group label { font-size:.65rem; color:var(--dim); letter-spacing:3px; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .opt-btn {
+    padding:8px 20px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text);
+    font-family:'Orbitron',monospace; font-size:.7rem; letter-spacing:2px;
+    cursor:pointer; border-radius:4px; transition:all .2s;
+  }
+  .opt-btn.active, .opt-btn:hover {
+    border-color:var(--accent); color:var(--accent);
+    box-shadow:0 0 12px var(--accent)44; background:#071428;
+  }
+  #start-btn {
+    margin-top:10px; padding:14px 50px;
+    background:transparent; border:2px solid var(--accent);
+    color:var(--accent); font-family:'Orbitron',monospace;
+    font-size:.9rem; font-weight:700; letter-spacing:4px;
+    cursor:pointer; border-radius:6px;
+    box-shadow:0 0 20px var(--accent)44;
+    transition:all .2s;
+  }
+  #start-btn:hover { background:var(--accent)22; box-shadow:0 0 30px var(--accent)88; }
+  .hint { font-family:'Share Tech Mono',monospace; font-size:.65rem; color:var(--dim); text-align:center; line-height:1.7; }
+
+  /* ── GAME SCREEN ── */
+  #game { display:none; position:fixed; inset:0; }
+  #canvas { display:block; width:100%; height:100%; }
+
+  /* ── HUD ── */
+  #hud {
+    position:fixed; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:6px 16px; background:#050a14cc;
+    border-bottom:1px solid var(--border);
+    pointer-events:none; z-index:5;
+  }
+  .hud-val { font-family:'Share Tech Mono',monospace; font-size:1rem; color:var(--accent); }
+  .hud-label { font-size:.5rem; color:var(--dim); letter-spacing:2px; display:block; text-align:center; }
+  #hud-diff { font-size:.6rem; color:var(--dim); letter-spacing:3px; }
+
+  /* ── REACTION BUTTONS ── */
+  #react-btns {
+    position:fixed; bottom:20px; right:16px;
+    display:flex; flex-direction:column; gap:12px; z-index:5;
+  }
+  .react-btn {
+    width:64px; height:64px; border-radius:50%;
+    border:2px solid var(--border);
+    background:var(--panel);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; transition:all .15s;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .react-btn svg { width:28px; height:28px; }
+  .react-btn:active { transform:scale(.9); }
+  .react-btn.flash-active {
+    border-color:var(--yellow);
+    box-shadow:0 0 20px var(--yellow)88;
+    animation:pulse-btn .3s infinite alternate;
+  }
+  .react-btn.sound-active {
+    border-color:var(--accent);
+    box-shadow:0 0 20px var(--accent)88;
+    animation:pulse-btn .3s infinite alternate;
+  }
+  @keyframes pulse-btn { to { transform:scale(1.08); } }
+
+  /* ── KEYBOARD HINT ── */
+  #kb-hint {
+    position:fixed; bottom:10px; left:16px;
+    font-family:'Share Tech Mono',monospace; font-size:.6rem;
+    color:var(--dim); line-height:1.8; z-index:5;
+    pointer-events:none;
+  }
+  kbd {
+    background:var(--panel); border:1px solid var(--border);
+    padding:1px 5px; border-radius:3px; color:var(--text); font-size:.65rem;
+  }
+
+  /* ── FLASH OVERLAY ── */
+  #flash-overlay {
+    position:fixed; inset:0; pointer-events:none; z-index:4;
+    background:var(--yellow); opacity:0; transition:opacity .05s;
+  }
+
+  /* ── SCORE POPUP ── */
+  #score-popup {
+    position:fixed; top:60px; left:50%; transform:translateX(-50%);
+    font-family:'Share Tech Mono',monospace; font-size:1.2rem;
+    pointer-events:none; z-index:6; opacity:0;
+    transition:opacity .3s, top .3s;
+  }
+
+  /* ── JOYSTICK ── */
+  #joystick-zone {
+    position:fixed; bottom:20px; left:16px;
+    width:110px; height:110px; z-index:5;
+    display:none;
+  }
+  #joystick-base {
+    width:110px; height:110px; border-radius:50%;
+    border:2px solid var(--border); background:#0b162888;
+  }
+  #joystick-thumb {
+    position:absolute; width:44px; height:44px; border-radius:50%;
+    background:var(--accent)55; border:2px solid var(--accent);
+    top:50%; left:50%; transform:translate(-50%,-50%);
+    pointer-events:none;
+    box-shadow:0 0 12px var(--accent)66;
+  }
+
+  /* ── END SCREEN ── */
+  #end-screen {
+    display:none; position:fixed; inset:0; z-index:20;
+    background:#050a14ee;
+    flex-direction:column; align-items:center; justify-content:center; gap:22px;
+  }
+  #end-screen h2 { font-size:1.8rem; color:var(--accent); letter-spacing:4px; text-shadow:0 0 20px var(--accent); }
+  .stat-row { display:flex; gap:40px; }
+  .stat { text-align:center; }
+  .stat .val { font-size:1.8rem; color:var(--yellow); font-weight:700; }
+  .stat .lbl { font-size:.6rem; color:var(--dim); letter-spacing:2px; }
+  .end-btns { display:flex; gap:16px; margin-top:10px; }
+  .end-btn {
+    padding:12px 32px; border:2px solid var(--accent);
+    background:transparent; color:var(--accent);
+    font-family:'Orbitron',monospace; font-size:.75rem; letter-spacing:3px;
+    cursor:pointer; border-radius:4px; transition:all .2s;
+  }
+  .end-btn:hover { background:var(--accent)22; }
+  .grade { font-size:2.5rem; font-weight:900; }
+  .grade.A { color:var(--green); text-shadow:0 0 20px var(--green); }
+  .grade.B { color:var(--accent); text-shadow:0 0 20px var(--accent); }
+  .grade.C { color:var(--yellow); text-shadow:0 0 20px var(--yellow); }
+  .grade.D { color:var(--red); text-shadow:0 0 20px var(--red); }
+</style>
+</head>
+<body>
+
+<!-- ROTATE OVERLAY -->
+<div id="rotate-overlay">
+  <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <rect x="4" y="2" width="16" height="20" rx="2"/>
+    <path d="M2 9l3 3-3 3" stroke-width="1.5"/>
+    <path d="M22 9l-3 3 3 3" stroke-width="1.5"/>
+  </svg>
+  <p>Please rotate your device<br>to <strong>Landscape</strong> mode to play</p>
+</div>
+
+<!-- MENU -->
+<div id="menu">
+  <div>
+    <h1>BALL TRACKING</h1>
+    <div class="subtitle" style="text-align:center;margin-top:6px;">CPSS PRACTICE MODULE</div>
+  </div>
+
+  <div class="option-group">
+    <label>DIFFICULTY</label>
+    <div class="btn-row" id="diff-group">
+      <button class="opt-btn" data-diff="easy">EASY</button>
+      <button class="opt-btn active" data-diff="medium">MEDIUM</button>
+      <button class="opt-btn" data-diff="hard">HARD</button>
+      <button class="opt-btn" data-diff="test">TEST MODE</button>
+    </div>
+  </div>
+
+  <div class="option-group">
+    <label>DURATION</label>
+    <div class="btn-row" id="dur-group">
+      <button class="opt-btn active" data-dur="1">1 MIN</button>
+      <button class="opt-btn" data-dur="3">3 MIN</button>
+      <button class="opt-btn" data-dur="5">5 MIN</button>
+    </div>
+  </div>
+
+  <button id="start-btn">START MISSION</button>
+
+  <div class="hint">
+    💻 <kbd>Mouse</kbd> = Track ball &nbsp;|&nbsp; <kbd>L</kbd> = Light flash &nbsp;|&nbsp; <kbd>S</kbd> = Sound beep<br>
+    📱 Left thumb joystick = Track &nbsp;|&nbsp; Right hand = Tap icons
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game">
+  <canvas id="canvas"></canvas>
+
+  <div id="hud">
+    <div style="text-align:left">
+      <span class="hud-label">SCORE</span>
+      <span class="hud-val" id="hud-score">0</span>
+    </div>
+    <div style="text-align:center">
+      <span class="hud-label">DIFFICULTY</span>
+      <span id="hud-diff">MEDIUM</span>
+    </div>
+    <div style="text-align:right">
+      <span class="hud-label">TIME LEFT</span>
+      <span class="hud-val" id="hud-time">1:00</span>
+    </div>
+  </div>
+
+  <div id="react-btns">
+    <button class="react-btn" id="btn-light" title="Light Flash (L)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#ffe600" stroke-width="2">
+        <path d="M9 18h6M10 22h4M12 2a7 7 0 0 1 7 7c0 2.5-1.3 4.7-3.3 6L15 17H9l-.7-2C6.3 13.7 5 11.5 5 9a7 7 0 0 1 7-7z"/>
+      </svg>
+    </button>
+    <button class="react-btn" id="btn-sound" title="Sound Beep (S)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="kb-hint">
+    <kbd>L</kbd> Light &nbsp; <kbd>S</kbd> Sound
+  </div>
+
+  <div id="flash-overlay"></div>
+  <div id="score-popup"></div>
+
+  <div id="joystick-zone">
+    <div id="joystick-base"></div>
+    <div id="joystick-thumb"></div>
+  </div>
+</div>
+
+<!-- END SCREEN -->
+<div id="end-screen">
+  <h2>MISSION COMPLETE</h2>
+  <div class="grade" id="end-grade">A</div>
+  <div class="stat-row">
+    <div class="stat"><div class="val" id="end-score">0</div><div class="lbl">FINAL SCORE</div></div>
+    <div class="stat"><div class="val" id="end-accuracy">0%</div><div class="lbl">TRACKING ACC.</div></div>
+    <div class="stat"><div class="val" id="end-react">0</div><div class="lbl">REACTIONS HIT</div></div>
+    <div class="stat"><div class="val" id="end-miss">0</div><div class="lbl">MISSED</div></div>
+  </div>
+  <div class="end-btns">
+    <button class="end-btn" id="retry-btn">RETRY</button>
+    <button class="end-btn" id="menu-btn">MENU</button>
+  </div>
+</div>
+
+<audio id="beep-audio" preload="auto"></audio>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────
+const DIFF_CONFIG = {
+  easy:   { speed:1.5, ballR:14, squareSize:90,  eventInterval:8000 },
+  medium: { speed:2.8, ballR:11, squareSize:70,  eventInterval:5000 },
+  hard:   { speed:4.5, ballR:9,  squareSize:55,  eventInterval:3500 },
+  test:   { speed:2.8, ballR:11, squareSize:70,  eventInterval:4000, autoChange:true },
+};
+
+// ── STATE ────────────────────────────────────────────────
+let cfg, diff, duration, score=0, gameRunning=false;
+let ballX, ballY, ballVX, ballVY;
+let sqX, sqY; // tracking square center
+let mouseX=-999, mouseY=-999;
+let flashActive=false, soundActive=false;
+let flashTimeout, soundTimeout, eventTimer;
+let totalFrames=0, inZoneFrames=0;
+let reactionsHit=0, reactionsMissed=0, wrongPresses=0;
+let diffAutoTimer=0, currentDiff='medium';
+let gameTimer, timeLeft;
+let animFrame;
+let isTouch = false;
+let joystickActive = false;
+let joyStartX, joyStartY, joyDX=0, joyDY=0;
+const JOY_MAX = 45;
+const JOY_SPEED = 4;
+
+// Canvas
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// ── ORIENTATION ──────────────────────────────────────────
+function checkOrientation() {
+  const ro = document.getElementById('rotate-overlay');
+  const isPortrait = window.innerHeight > window.innerWidth;
+  if (isPortrait && (document.getElementById('game').style.display !== 'none' || gameRunning)) {
+    ro.style.display = 'flex';
+  } else {
+    ro.style.display = 'none';
+  }
+}
+window.addEventListener('resize', () => { resizeCanvas(); checkOrientation(); });
+window.addEventListener('orientationchange', () => { setTimeout(() => { resizeCanvas(); checkOrientation(); }, 300); });
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+// ── MENU LOGIC ───────────────────────────────────────────
+diff = 'medium'; duration = 1;
+document.querySelectorAll('#diff-group .opt-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#diff-group .opt-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); diff = b.dataset.diff;
+  });
+});
+document.querySelectorAll('#dur-group .opt-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#dur-group .opt-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); duration = parseInt(b.dataset.dur);
+  });
+});
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('retry-btn').addEventListener('click', () => { document.getElementById('end-screen').style.display='none'; startGame(); });
+document.getElementById('menu-btn').addEventListener('click', () => { document.getElementById('end-screen').style.display='none'; document.getElementById('menu').style.display='flex'; });
+
+// ── START GAME ───────────────────────────────────────────
+function startGame() {
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('game').style.display = 'block';
+  checkOrientation();
+  resizeCanvas();
+
+  cfg = { ...DIFF_CONFIG[diff === 'test' ? 'medium' : diff] };
+  currentDiff = diff === 'test' ? 'medium' : diff;
+  score = 0; totalFrames = 0; inZoneFrames = 0;
+  reactionsHit = 0; reactionsMissed = 0; wrongPresses = 0;
+  flashActive = false; soundActive = false;
+  joyDX = 0; joyDY = 0;
+
+  // Init ball center
+  ballX = canvas.width / 2; ballY = canvas.height / 2;
+  const angle = Math.random() * Math.PI * 2;
+  ballVX = Math.cos(angle) * cfg.speed;
+  ballVY = Math.sin(angle) * cfg.speed;
+
+  // Init square center = ball
+  sqX = ballX; sqY = ballY;
+  mouseX = ballX; mouseY = ballY;
+
+  document.getElementById('hud-diff').textContent = currentDiff.toUpperCase();
+  timeLeft = duration * 60;
+  updateHUD();
+
+  isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  document.getElementById('kb-hint').style.display = isTouch ? 'none' : 'block';
+  document.getElementById('joystick-zone').style.display = isTouch ? 'block' : 'none';
+
+  gameRunning = true;
+  scheduleEvent();
+  gameTimer = setInterval(tick1s, 1000);
+  requestAnimationFrame(gameLoop);
+}
+
+function tick1s() {
+  timeLeft--;
+  if (diff === 'test') diffAutoTimer++;
+  if (diff === 'test' && diffAutoTimer >= 30) {
+    diffAutoTimer = 0;
+    const diffs = ['easy','medium','hard'];
+    const idx = (diffs.indexOf(currentDiff) + 1) % 3;
+    currentDiff = diffs[idx];
+    cfg = { ...DIFF_CONFIG[currentDiff] };
+    document.getElementById('hud-diff').textContent = 'TEST: ' + currentDiff.toUpperCase();
+  }
+  updateHUD();
+  if (timeLeft <= 0) endGame();
+}
+
+// ── GAME LOOP ─────────────────────────────────────────────
+function gameLoop() {
+  if (!gameRunning) return;
+  update();
+  draw();
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+function update() {
+  // Move ball
+  ballX += ballVX * (cfg.speed / DIFF_CONFIG[currentDiff === 'test' ? 'medium' : currentDiff].speed) * (cfg.speed / 2);
+  ballY += ballVY * (cfg.speed / DIFF_CONFIG[currentDiff === 'test' ? 'medium' : currentDiff].speed) * (cfg.speed / 2);
+
+  // Actually just use cfg.speed directly
+  ballX = ballX; // recalc below
+}
+
+let lastTime = 0;
+function gameLoop(ts) {
+  if (!gameRunning) return;
+  const dt = Math.min((ts - lastTime) / 16.67, 3); // normalize to 60fps
+  lastTime = ts;
+
+  // Move ball
+  ballX += ballVX * dt;
+  ballY += ballVY * dt;
+
+  // Bounce off walls (leave HUD space)
+  const HUD_H = 44;
+  const R = cfg.ballR;
+  if (ballX - R < 0) { ballX = R; ballVX = Math.abs(ballVX); randomizeDir(); }
+  if (ballX + R > canvas.width) { ballX = canvas.width - R; ballVX = -Math.abs(ballVX); randomizeDir(); }
+  if (ballY - R < HUD_H) { ballY = HUD_H + R; ballVY = Math.abs(ballVY); randomizeDir(); }
+  if (ballY + R > canvas.height) { ballY = canvas.height - R; ballVY = -Math.abs(ballVY); randomizeDir(); }
+
+  // Move square: touch joystick
+  if (isTouch && joystickActive) {
+    sqX += joyDX * JOY_SPEED * dt;
+    sqY += joyDY * JOY_SPEED * dt;
+    sqX = Math.max(0, Math.min(canvas.width, sqX));
+    sqY = Math.max(HUD_H, Math.min(canvas.height, sqY));
+  } else if (!isTouch) {
+    // Mouse: smooth follow
+    sqX += (mouseX - sqX) * 0.25;
+    sqY += (mouseY - sqY) * 0.25;
+  }
+
+  // Scoring
+  totalFrames++;
+  const dx = ballX - sqX, dy = ballY - sqY;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const half = cfg.squareSize / 2;
+  const inRed = Math.abs(dx) < half * 1.8 && Math.abs(dy) < half * 1.8;
+  const inYellow = Math.abs(dx) < half * 1.2 && Math.abs(dy) < half * 1.2;
+  const inGreen = Math.abs(dx) < half * 0.6 && Math.abs(dy) < half * 0.6;
+
+  if (inGreen) { score += 3; inZoneFrames++; }
+  else if (inYellow) { score += 1; inZoneFrames++; }
+  else if (inRed) { score += 0; inZoneFrames++; }
+  // outside red = 0
+
+  score = Math.max(0, score);
+
+  updateHUD();
+  draw(inGreen, inYellow, inRed);
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+function randomizeDir() {
+  // Slight random nudge on bounce
+  ballVX += (Math.random() - 0.5) * 0.5;
+  ballVY += (Math.random() - 0.5) * 0.5;
+  // Normalize speed
+  const spd = Math.sqrt(ballVX*ballVX + ballVY*ballVY);
+  ballVX = (ballVX / spd) * cfg.speed;
+  ballVY = (ballVY / spd) * cfg.speed;
+}
+
+// ── DRAW ──────────────────────────────────────────────────
+function draw(inGreen, inYellow, inRed) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Background grid
+  ctx.strokeStyle = '#0d1f3a22';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+  const half = cfg.squareSize / 2;
+
+  // Red square (outermost)
+  ctx.strokeStyle = inRed ? '#ff335588' : '#ff335533';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sqX - half*1.8, sqY - half*1.8, half*3.6, half*3.6);
+
+  // Yellow square
+  ctx.strokeStyle = inYellow ? '#ffe60099' : '#ffe60044';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sqX - half*1.2, sqY - half*1.2, half*2.4, half*2.4);
+
+  // Green square (innermost = max points)
+  ctx.strokeStyle = inGreen ? '#00ff88cc' : '#00ff8866';
+  ctx.lineWidth = 2.5;
+  if (inGreen) {
+    ctx.shadowColor = '#00ff88';
+    ctx.shadowBlur = 10;
+  }
+  ctx.strokeRect(sqX - half*0.6, sqY - half*0.6, half*1.2, half*1.2);
+  ctx.shadowBlur = 0;
+
+  // Ball
+  const grad = ctx.createRadialGradient(ballX - cfg.ballR*0.3, ballY - cfg.ballR*0.3, 1, ballX, ballY, cfg.ballR);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.4, '#ffe600');
+  grad.addColorStop(1, '#ff8800');
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, cfg.ballR, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.shadowColor = '#ffe600';
+  ctx.shadowBlur = 18;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Crosshair on square center
+  ctx.strokeStyle = '#ffffff22';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(sqX-10,sqY); ctx.lineTo(sqX+10,sqY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sqX,sqY-10); ctx.lineTo(sqX,sqY+10); ctx.stroke();
+}
+
+// ── EVENTS (flash / beep) ─────────────────────────────────
+function scheduleEvent() {
+  if (!gameRunning) return;
+  const interval = cfg.eventInterval + (Math.random() - 0.5) * 2000;
+  eventTimer = setTimeout(triggerEvent, Math.max(2000, interval));
+}
+
+function triggerEvent() {
+  if (!gameRunning) return;
+  const isFlash = Math.random() < 0.5;
+  if (isFlash) triggerFlash(); else triggerSound();
+  scheduleEvent();
+}
+
+function triggerFlash() {
+  if (flashActive || soundActive) { scheduleEvent(); return; }
+  flashActive = true;
+  document.getElementById('btn-light').classList.add('flash-active');
+  document.getElementById('flash-overlay').style.opacity = '0.15';
+  // Auto-miss after 2.5s
+  flashTimeout = setTimeout(() => {
+    if (flashActive) {
+      flashActive = false;
+      document.getElementById('btn-light').classList.remove('flash-active');
+      document.getElementById('flash-overlay').style.opacity = '0';
+      reactionsMissed++;
+      score = Math.max(0, score - 30);
+      showPopup('-30 MISSED!', '#ff3355');
+    }
+  }, 2500);
+}
+
+function triggerSound() {
+  if (flashActive || soundActive) { scheduleEvent(); return; }
+  soundActive = true;
+  document.getElementById('btn-sound').classList.add('sound-active');
+  playBeep();
+  soundTimeout = setTimeout(() => {
+    if (soundActive) {
+      soundActive = false;
+      document.getElementById('btn-sound').classList.remove('sound-active');
+      reactionsMissed++;
+      score = Math.max(0, score - 30);
+      showPopup('-30 MISSED!', '#ff3355');
+    }
+  }, 2500);
+}
+
+function handleReact(type) {
+  if (type === 'light') {
+    if (flashActive) {
+      clearTimeout(flashTimeout);
+      flashActive = false;
+      document.getElementById('btn-light').classList.remove('flash-active');
+      document.getElementById('flash-overlay').style.opacity = '0';
+      reactionsHit++;
+      score += 50;
+      showPopup('+50 GREAT!', '#00ff88');
+    } else if (soundActive) {
+      // Wrong button
+      wrongPresses++;
+      score = Math.max(0, score - 20);
+      showPopup('-20 WRONG!', '#ff3355');
+    }
+  } else {
+    if (soundActive) {
+      clearTimeout(soundTimeout);
+      soundActive = false;
+      document.getElementById('btn-sound').classList.remove('sound-active');
+      reactionsHit++;
+      score += 50;
+      showPopup('+50 GREAT!', '#00ff88');
+    } else if (flashActive) {
+      wrongPresses++;
+      score = Math.max(0, score - 20);
+      showPopup('-20 WRONG!', '#ff3355');
+    }
+  }
+}
+
+document.getElementById('btn-light').addEventListener('pointerdown', e => { e.stopPropagation(); handleReact('light'); });
+document.getElementById('btn-sound').addEventListener('pointerdown', e => { e.stopPropagation(); handleReact('sound'); });
+
+document.addEventListener('keydown', e => {
+  if (!gameRunning) return;
+  if (e.key === 'l' || e.key === 'L') handleReact('light');
+  if (e.key === 's' || e.key === 'S') handleReact('sound');
+});
+
+// ── BEEP ──────────────────────────────────────────────────
+function playBeep() {
+  try {
+    const ctx2 = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx2.createOscillator();
+    const gain = ctx2.createGain();
+    osc.connect(gain); gain.connect(ctx2.destination);
+    osc.frequency.value = 880;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.3, ctx2.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx2.currentTime + 0.4);
+    osc.start(); osc.stop(ctx2.currentTime + 0.4);
+  } catch(e) {}
+}
+
+// ── MOUSE ─────────────────────────────────────────────────
+canvas.addEventListener('mousemove', e => {
+  if (!gameRunning || isTouch) return;
+  mouseX = e.clientX; mouseY = e.clientY;
+});
+
+// ── JOYSTICK (touch) ──────────────────────────────────────
+const jZone = document.getElementById('joystick-zone');
+const jThumb = document.getElementById('joystick-thumb');
+
+jZone.addEventListener('pointerdown', e => {
+  joystickActive = true;
+  const r = jZone.getBoundingClientRect();
+  joyStartX = r.left + r.width/2;
+  joyStartY = r.top + r.height/2;
+  e.currentTarget.setPointerCapture(e.pointerId);
+});
+jZone.addEventListener('pointermove', e => {
+  if (!joystickActive) return;
+  const r = jZone.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const dist = Math.sqrt(dx*dx+dy*dy);
+  if (dist > JOY_MAX) { dx = dx/dist*JOY_MAX; dy = dy/dist*JOY_MAX; }
+  joyDX = dx / JOY_MAX; joyDY = dy / JOY_MAX;
+  jThumb.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+});
+jZone.addEventListener('pointerup', () => {
+  joystickActive = false; joyDX = 0; joyDY = 0;
+  jThumb.style.transform = 'translate(-50%,-50%)';
+});
+
+// ── HUD ───────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hud-score').textContent = score;
+  const m = Math.floor(timeLeft/60), s = timeLeft%60;
+  document.getElementById('hud-time').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+// ── SCORE POPUP ───────────────────────────────────────────
+let popTimer;
+function showPopup(txt, color) {
+  const el = document.getElementById('score-popup');
+  el.textContent = txt; el.style.color = color; el.style.opacity = '1'; el.style.top = '60px';
+  clearTimeout(popTimer);
+  popTimer = setTimeout(() => { el.style.opacity='0'; el.style.top='50px'; }, 1000);
+}
+
+// ── END GAME ──────────────────────────────────────────────
+function endGame() {
+  gameRunning = false;
+  cancelAnimationFrame(animFrame);
+  clearInterval(gameTimer);
+  clearTimeout(eventTimer);
+  clearTimeout(flashTimeout);
+  clearTimeout(soundTimeout);
+
+  document.getElementById('game').style.display = 'none';
+
+  const accuracy = totalFrames > 0 ? Math.round((inZoneFrames/totalFrames)*100) : 0;
+  const totalReactions = reactionsHit + reactionsMissed;
+  let grade;
+  if (accuracy >= 75 && reactionsHit >= totalReactions * 0.8) grade = 'A';
+  else if (accuracy >= 55 && reactionsHit >= totalReactions * 0.6) grade = 'B';
+  else if (accuracy >= 35) grade = 'C';
+  else grade = 'D';
+
+  document.getElementById('end-score').textContent = score;
+  document.getElementById('end-accuracy').textContent = accuracy + '%';
+  document.getElementById('end-react').textContent = reactionsHit;
+  document.getElementById('end-miss').textContent = reactionsMissed + wrongPresses;
+
+  const gradeEl = document.getElementById('end-grade');
+  gradeEl.textContent = grade; gradeEl.className = 'grade ' + grade;
+
+  const end = document.getElementById('end-screen');
+  end.style.display = 'flex';
+}
+
+// ── INIT ──────────────────────────────────────────────────
+resizeCanvas();
+checkOrientation();
+</script>
+</body>
+</html>
